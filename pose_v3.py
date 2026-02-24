@@ -134,7 +134,6 @@ def box_iou(box1, box2):
     return inter / union if union > 0 else 0
 
 def calculate_angle(p1, p2, p3):
-    """Calculate angle between three points"""
     v1 = p1 - p2
     v2 = p3 - p2
     dot = np.dot(v1, v2)
@@ -147,7 +146,6 @@ def calculate_angle(p1, p2, p3):
     return math.degrees(np.arccos(cos))
 
 def calculate_additional_angles(kpt, confs):
-    """Calculate all relevant joint angles for double leg takedown"""
     angles = {}
     
     if all(confs[idx] > 0.3 for idx in [11,13,15]):
@@ -197,7 +195,6 @@ def calculate_additional_angles(kpt, confs):
     return angles
 
 def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
-    """Calculate advanced biomechanical dynamics"""
     dynamics = {}
     
     visible_indices = np.where(confs > 0.3)[0]
@@ -247,7 +244,6 @@ def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
     return dynamics
 
 def estimate_biomechanical_metrics(angles, dynamics, mass=85):
-    """Estimate joint torques and other biomechanical metrics"""
     metrics = {}
     
     knee_angle_avg = (angles.get('left_knee', 0) + angles.get('right_knee', 0)) / 2
@@ -269,7 +265,6 @@ def estimate_biomechanical_metrics(angles, dynamics, mass=85):
     return metrics
 
 def identify_movement_phase(angles, dynamics, frame_count, current_phase):
-    """Identify movement phase for double leg takedown"""
     knee_angle_avg = (angles.get('left_knee', 180) + angles.get('right_knee', 180)) / 2
     trunk_angle = angles.get('trunk_angle', 0)
     acceleration = dynamics.get('com_acceleration', 0)
@@ -289,7 +284,6 @@ def identify_movement_phase(angles, dynamics, frame_count, current_phase):
         return current_phase
 
 def draw_biomechanical_data(img, angles, dynamics, metrics, phase, x1, y1):
-    """Draw comprehensive biomechanical data on frame"""
     y_offset = y1 - 10
     color = (255, 255, 0)
     
@@ -444,7 +438,6 @@ with open(output_csv, 'w', newline='') as f:
     writer.writerows(csv_data)
 
 def generate_technique_summary(csv_data, movement_phases, output_file):
-    """Generate a comprehensive summary of the double leg technique"""
     df = pd.DataFrame(csv_data, columns=csv_headers)
     
     with open(output_file, 'w') as f:
@@ -495,7 +488,6 @@ print(f"📋 Technique summary: {output_summary}")
 print(f"🎯 Total frames processed: {frame_count}")
 
 def generate_biomechanical_plots(csv_file, fps):
-    """Generate comprehensive biomechanical plots"""
     df = pd.read_csv(csv_file)
     
     plt.figure(figsize=(15, 12))

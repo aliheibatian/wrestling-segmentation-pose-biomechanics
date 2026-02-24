@@ -7,16 +7,13 @@ import pandas as pd
 from scipy import signal
 import matplotlib.pyplot as plt
 
-# Load YOLOv11 Pose model
 model = YOLO("yolo11x-pose.pt")
 
-# COCO keypoints connections for skeleton drawing
 skeleton = [
     [15,13],[13,11],[16,14],[14,12],[11,12],[5,11],[6,12],[5,6],[5,7],
     [6,8],[7,9],[8,10],[1,2],[0,1],[0,2],[1,3],[2,4],[3,5],[4,6]
 ]
 
-# Keypoint names for COCO pose
 keypoint_names = {
     0: "nose", 1: "left_eye", 2: "right_eye", 3: "left_ear", 4: "right_ear",
     5: "left_shoulder", 6: "right_shoulder", 7: "left_elbow", 8: "right_elbow",
@@ -24,7 +21,6 @@ keypoint_names = {
     13: "left_knee", 14: "right_knee", 15: "left_ankle", 16: "right_ankle"
 }
 
-# Input video path
 input_video = "/home/ali/Project/wresteliX/segment/Valencia_seg.mp4"
 output_video = "/home/ali/Project/wresteliX/pose/valensia_pos.mp4"
 output_csv = "/home/ali/Project/wresteliX/pose/valensia_biomechanics.csv"
@@ -32,14 +28,12 @@ output_summary = "/home/ali/Project/wresteliX/pose/technique_summary__valensia.t
 
 cap = cv2.VideoCapture(input_video)
 
-# Video writer setup
 fps = int(cap.get(cv2.CAP_PROP_FPS))
 width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
 height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 fourcc = cv2.VideoWriter_fourcc(*'mp4v')
 out = cv2.VideoWriter(output_video, fourcc, fps, (width, height))
 
-# Select person to analyze
 selected_pid = None
 frame_num = 0
 while selected_pid is None:
@@ -72,7 +66,6 @@ while selected_pid is None:
                 cv2.destroyAllWindows()
                 break
 
-# Rewind video
 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
 frame_count = 0
@@ -80,12 +73,10 @@ prev_coms = {}
 prev_vels = {}
 dt = 1.0 / fps
 
-# Phase detection variables
 movement_phases = []
 current_phase = "initial"
 phase_start_frame = 1
 
-# CSV data for comprehensive analysis
 csv_headers = [
     'frame', 'time_s', 
     # COM Dynamics
@@ -102,7 +93,6 @@ csv_headers = [
 csv_data = []
 
 def calculate_angle(p1, p2, p3):
-    """Calculate angle between three points"""
     v1 = p1 - p2
     v2 = p3 - p2
     dot = np.dot(v1, v2)
@@ -115,10 +105,8 @@ def calculate_angle(p1, p2, p3):
     return math.degrees(np.arccos(cos))
 
 def calculate_additional_angles(kpt, confs):
-    """Calculate all relevant joint angles for double leg takedown"""
     angles = {}
     
-    # Knee angles (existing)
     if all(confs[idx] > 0.3 for idx in [11,13,15]):
         angles['left_knee'] = calculate_angle(kpt[11], kpt[13], kpt[15])
     else:
@@ -129,7 +117,6 @@ def calculate_additional_angles(kpt, confs):
     else:
         angles['right_knee'] = 0
     
-    # Hip angles (critical for double leg)
     if all(confs[idx] > 0.3 for idx in [11,13,12]):
         angles['left_hip'] = calculate_angle(kpt[11], kpt[13], kpt[12])
     else:
@@ -140,14 +127,13 @@ def calculate_additional_angles(kpt, confs):
     else:
         angles['right_hip'] = 0
     
-    # Trunk angle (relative to vertical)
     if all(confs[idx] > 0.3 for idx in [5,6,11,12]):
         shoulder_center = (kpt[5] + kpt[6]) / 2
         hip_center = (kpt[11] + kpt[12]) / 2
         trunk_vector = shoulder_center - hip_center
         if np.linalg.norm(trunk_vector) > 0:
             trunk_vector = trunk_vector / np.linalg.norm(trunk_vector)
-            vertical_vector = np.array([0, -1])  # pointing upward
+            vertical_vector = np.array([0, -1])
             dot = np.dot(vertical_vector, trunk_vector)
             angles['trunk_angle'] = math.degrees(np.arccos(np.clip(dot, -1.0, 1.0)))
         else:
@@ -155,7 +141,6 @@ def calculate_additional_angles(kpt, confs):
     else:
         angles['trunk_angle'] = 0
     
-    # Ankle angles
     if all(confs[idx] > 0.3 for idx in [13,15,11]):
         angles['left_ankle'] = calculate_angle(kpt[13], kpt[15], kpt[11])
     else:
@@ -169,10 +154,8 @@ def calculate_additional_angles(kpt, confs):
     return angles
 
 def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
-    """Calculate advanced biomechanical dynamics"""
     dynamics = {}
     
-    # Calculate COM (using only high-confidence keypoints)
     visible_indices = np.where(confs > 0.3)[0]
     if len(visible_indices) > 0:
         visible_kpts = kpt[visible_indices]
@@ -181,7 +164,6 @@ def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
         dynamics['com_x'] = com_x
         dynamics['com_y'] = com_y
         
-        # Velocity calculation
         if pid in prev_coms:
             prev_x, prev_y = prev_coms[pid]
             vel_x = (com_x - prev_x) / dt
@@ -192,7 +174,6 @@ def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
             dynamics['com_velocity_x'] = vel_x
             dynamics['com_velocity_y'] = vel_y
             
-            # Acceleration calculation
             if pid in prev_vels:
                 prev_vx, prev_vy = prev_vels[pid]
                 acc_x = (vel_x - prev_vx) / dt
@@ -203,7 +184,6 @@ def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
                 dynamics['com_acceleration_x'] = acc_x
                 dynamics['com_acceleration_y'] = acc_y
                 
-                # Store current velocity for next frame
                 prev_vels[pid] = (vel_x, vel_y)
             else:
                 dynamics['com_acceleration'] = 0
@@ -218,47 +198,37 @@ def calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid):
             dynamics['com_acceleration_x'] = 0
             dynamics['com_acceleration_y'] = 0
         
-        # Store current COM for next frame
         prev_coms[pid] = (com_x, com_y)
     
     return dynamics
 
 def estimate_biomechanical_metrics(angles, dynamics, mass=85):
-    """Estimate joint torques and other biomechanical metrics"""
     metrics = {}
     
-    # Average angles for bilateral movements
     knee_angle_avg = (angles.get('left_knee', 0) + angles.get('right_knee', 0)) / 2
     hip_angle_avg = (angles.get('left_hip', 0) + angles.get('right_hip', 0)) / 2
     
-    # Simple torque estimates (simplified biomechanical model)
     acc = dynamics.get('com_acceleration', 0)
     velocity = dynamics.get('com_velocity', 0)
     
-    # Torque estimates (proportional to acceleration and joint angle)
     metrics['knee_torque_estimate'] = mass * acc * math.sin(math.radians(knee_angle_avg))
     metrics['hip_torque_estimate'] = mass * acc * math.sin(math.radians(hip_angle_avg))
     
-    # Power estimate (work rate)
     metrics['power_estimate'] = mass * acc * velocity
     
-    # Force production estimate
     metrics['force_production'] = mass * acc
     
-    # Stability index (lower is more stable)
     com_velocity = dynamics.get('com_velocity', 0)
     metrics['stability_index'] = com_velocity * acc if acc > 0 else 0
     
     return metrics
 
 def identify_movement_phase(angles, dynamics, frame_count, current_phase):
-    """Identify movement phase for double leg takedown"""
     knee_angle_avg = (angles.get('left_knee', 180) + angles.get('right_knee', 180)) / 2
     trunk_angle = angles.get('trunk_angle', 0)
     acceleration = dynamics.get('com_acceleration', 0)
     velocity = dynamics.get('com_velocity', 0)
     
-    # Phase detection logic optimized for double leg
     if current_phase == "initial" and velocity > 50:
         return "approach"
     elif current_phase == "approach" and knee_angle_avg < 100:
@@ -273,15 +243,12 @@ def identify_movement_phase(angles, dynamics, frame_count, current_phase):
         return current_phase
 
 def draw_biomechanical_data(img, angles, dynamics, metrics, phase, x1, y1):
-    """Draw comprehensive biomechanical data on frame"""
     y_offset = y1 - 10
     color = (255, 255, 0)
     
-    # Phase and frame info
     cv2.putText(img, f"Phase: {phase}", (x1, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
     y_offset -= 25
     
-    # Key angles
     cv2.putText(img, f"Knees: L{angles.get('left_knee',0):.0f} R{angles.get('right_knee',0):.0f}", 
                 (x1, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
     y_offset -= 20
@@ -292,7 +259,6 @@ def draw_biomechanical_data(img, angles, dynamics, metrics, phase, x1, y1):
                 (x1, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
     y_offset -= 20
     
-    # Dynamics
     cv2.putText(img, f"Accel: {dynamics.get('com_acceleration',0):.0f} px/s2", 
                 (x1, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
     y_offset -= 20
@@ -302,7 +268,6 @@ def draw_biomechanical_data(img, angles, dynamics, metrics, phase, x1, y1):
     cv2.putText(img, f"Knee T: {metrics.get('knee_torque_estimate',0):.0f}", 
                 (x1, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
 
-# Main processing loop
 print("Starting biomechanical analysis of Jordan Burroughs' double leg technique...")
 
 while True:
@@ -316,7 +281,6 @@ while True:
     if frame_count % 10 == 0:
         print(f"Processing frame {frame_count} (Time: {current_time:.2f}s)")
     
-    # YOLOv11 pose detection with tracking
     results = model.track(img, persist=True, verbose=False, conf=0.7)
     
     for result in results:
@@ -326,7 +290,6 @@ while True:
             class_ids = result.boxes.cls.cpu().numpy()
             ids = result.boxes.id.cpu().numpy() if result.boxes.id is not None else np.arange(len(boxes))
             
-            # Filter for person class (0)
             person_mask = class_ids == 0
             if not np.any(person_mask):
                 continue
@@ -338,29 +301,25 @@ while True:
             if len(boxes) == 0:
                 continue
             
-            # Extract keypoints
             if result.keypoints is not None:
                 keypoints_data = result.keypoints.xy.cpu().numpy()
                 kpts_conf = result.keypoints.conf.cpu().numpy()
                 
-                # Handle different result structures
-                if len(keypoints_data.shape) == 3:  # Multiple detections
+                if len(keypoints_data.shape) == 3:
                     keypoints = keypoints_data[person_mask]
                     kpts_conf = kpts_conf[person_mask]
-                else:  # Single detection
+                else:
                     keypoints = np.expand_dims(keypoints_data, axis=0)
                     kpts_conf = np.expand_dims(kpts_conf, axis=0)
                 
                 for i, (box, kpt, confs, pid) in enumerate(zip(boxes, keypoints, kpts_conf, ids)):
                     x1, y1, x2, y2 = map(int, box)
                     
-                    # Draw bounding box
                     color = (0, 255, 255) if pid == selected_pid else (255, 0, 0)
                     label = f"Selected {confidences[i]:.2f}" if pid == selected_pid else f"Other {confidences[i]:.2f}"
                     cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
                     cv2.putText(img, label, (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
                     
-                    # Draw keypoints and skeleton
                     for j, (kp, conf) in enumerate(zip(kpt, confs)):
                         if conf > 0.3:
                             x, y = int(kp[0]), int(kp[1])
@@ -374,26 +333,19 @@ while True:
                             cv2.line(img, pt1, pt2, (0, 0, 255), 2)
                     
                     if pid == selected_pid:
-                        # Calculate all angles
                         angles = calculate_additional_angles(kpt, confs)
                         
-                        # Calculate advanced dynamics
                         dynamics = calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid)
                         
-                        # Estimate biomechanical metrics
                         metrics = estimate_biomechanical_metrics(angles, dynamics)
                         
-                        # Identify movement phase
                         current_phase = identify_movement_phase(angles, dynamics, frame_count, current_phase)
                         
-                        # Draw COM
                         if 'com_x' in dynamics and 'com_y' in dynamics:
                             cv2.circle(img, (int(dynamics['com_x']), int(dynamics['com_y'])), 10, (0, 255, 255), cv2.FILLED)
                         
-                        # Draw biomechanical data
                         draw_biomechanical_data(img, angles, dynamics, metrics, current_phase, x1, y1)
                         
-                        # Store data for CSV
                         csv_data.append([
                             frame_count, current_time,
                             dynamics.get('com_x', 0), dynamics.get('com_y', 0),
@@ -409,27 +361,21 @@ while True:
                             metrics.get('force_production', 0), current_phase
                         ])
                         
-                        # Track phase changes
                         if len(movement_phases) == 0 or movement_phases[-1][1] != current_phase:
                             movement_phases.append((frame_count, current_phase))
     
-    # Write frame to output video
     out.write(img)
     
-    # Optional: Display frame
     cv2.imshow("Jordan Burroughs Double Leg Biomechanical Analysis", img)
     if cv2.waitKey(1) & 0xFF == ord('q'):
         break
 
-# Write CSV data
 with open(output_csv, 'w', newline='') as f:
     writer = csv.writer(f)
     writer.writerow(csv_headers)
     writer.writerows(csv_data)
 
-# Generate technique summary
 def generate_technique_summary(csv_data, movement_phases, output_file):
-    """Generate a comprehensive summary of the double leg technique"""
     df = pd.DataFrame(csv_data, columns=csv_headers)
     
     with open(output_file, 'w') as f:
@@ -443,7 +389,6 @@ def generate_technique_summary(csv_data, movement_phases, output_file):
         
         f.write("\nKEY BIOMECHANICAL METRICS:\n")
         
-        # Find explosive lift phase
         explosive_data = df[df['movement_phase'] == 'explosive_lift']
         if len(explosive_data) > 0:
             f.write(f"Explosive Lift Phase:\n")
@@ -452,7 +397,6 @@ def generate_technique_summary(csv_data, movement_phases, output_file):
             f.write(f"  - Knee Angles: {explosive_data['left_knee_angle'].mean():.1f}° (L) {explosive_data['right_knee_angle'].mean():.1f}° (R)\n")
             f.write(f"  - Hip Torque: {explosive_data['hip_torque_estimate'].max():.1f}\n")
         
-        # Deep dip phase analysis
         dip_data = df[df['movement_phase'] == 'deep_dip']
         if len(dip_data) > 0:
             f.write(f"\nDeep Dip Phase:\n")
@@ -464,7 +408,6 @@ def generate_technique_summary(csv_data, movement_phases, output_file):
         f.write(f"  - Total Time: {len(df)/fps:.2f}s\n")
         f.write(f"  - Movement Phases: {len(movement_phases)}\n")
         
-        # Performance metrics
         f.write(f"\nPERFORMANCE CHARACTERISTICS:\n")
         f.write(f"  - Maximum Velocity: {df['com_velocity'].max():.1f} px/s\n")
         f.write(f"  - Maximum Force Production: {df['force_production'].max():.1f}\n")
@@ -472,7 +415,6 @@ def generate_technique_summary(csv_data, movement_phases, output_file):
 
 generate_technique_summary(csv_data, movement_phases, output_summary)
 
-# Cleanup
 cap.release()
 out.release()
 cv2.destroyAllWindows()
@@ -483,15 +425,12 @@ print(f"📊 Biomechanical data: {output_csv}")
 print(f"📋 Technique summary: {output_summary}")
 print(f"🎯 Total frames processed: {frame_count}")
 
-# Generate plots for biomechanical analysis
 def generate_biomechanical_plots(csv_file, fps):
-    """Generate comprehensive biomechanical plots"""
     df = pd.read_csv(csv_file)
     
     plt.figure(figsize=(15, 12))
 
     
-    # Plot 1: Joint Angles
     plt.subplot(3, 2, 1)
     plt.plot(df['time_s'], df['left_knee_angle'], 'b-', label='Left Knee', linewidth=2)
     plt.plot(df['time_s'], df['right_knee_angle'], 'r-', label='Right Knee', linewidth=2)
@@ -502,7 +441,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.legend()
     plt.grid(True)
     
-    # Plot 2: Dynamics
     plt.subplot(3, 2, 2)
     plt.plot(df['time_s'], df['com_velocity'], 'purple', label='COM Velocity', linewidth=2)
     plt.plot(df['time_s'], df['com_acceleration'], 'orange', label='COM Acceleration', linewidth=2)
@@ -512,7 +450,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.legend()
     plt.grid(True)
     
-    # Plot 3: Power and Torque
     plt.subplot(3, 2, 3)
     plt.plot(df['time_s'], df['power_estimate'], 'red', label='Power', linewidth=2)
     plt.plot(df['time_s'], df['knee_torque_estimate'], 'blue', label='Knee Torque', linewidth=2)
@@ -523,7 +460,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.legend()
     plt.grid(True)
     
-    # Plot 4: Movement Phases
     plt.subplot(3, 2, 4)
     phases = df['movement_phase'].unique()
     colors = plt.cm.Set3(np.linspace(0, 1, len(phases)))
@@ -537,7 +473,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.legend()
     plt.grid(True)
     
-    # Plot 5: Angle-Angle Diagram (Coordination)
     plt.subplot(3, 2, 5)
     plt.scatter(df['left_knee_angle'], df['left_hip_angle'], c=df['time_s'], 
                cmap='viridis', s=30)
@@ -547,7 +482,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.colorbar(label='Time (s)')
     plt.grid(True)
     
-    # Plot 6: Force-Velocity Profile
     plt.subplot(3, 2, 6)
     plt.scatter(df['com_velocity'], df['force_production'], c=df['power_estimate'], 
                cmap='hot', s=30)
@@ -561,7 +495,6 @@ def generate_biomechanical_plots(csv_file, fps):
     plt.savefig('jordan_burroughs_biomechanical_analysis.png', dpi=300, bbox_inches='tight')
     plt.show()
 
-# Generate plots
 try:
     generate_biomechanical_plots(output_csv, fps)
     print("📈 Biomechanical plots generated: jordan_burroughs_biomechanical_analysis.png")

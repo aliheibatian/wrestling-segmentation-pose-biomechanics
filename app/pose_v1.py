@@ -442,7 +442,6 @@ print("Starting biomechanical analysis of Jordan Burroughs' double leg technique
 
 
 
-# این بخش را کاملاً جایگزین کنید:
 while True:
     ret, img = cap.read()
     if not ret:
@@ -507,23 +506,19 @@ while True:
             kpts_conf[:, 0:5] = 0.0
             
             for i, (box, kpt, confs, pid) in enumerate(zip(boxes, keypoints, kpts_conf, ids)):
-                # فقط اگر pid برابر با selected_pid باشد
                 if pid == selected_pid:
                     x1, y1, x2, y2 = map(int, box)
                     
-                    # رسم مستطیل برای شخص انتخاب شده
                     color = (0, 255, 255)
                     label = f"Attacker {confidences[i]:.2f}"
                     cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
                     cv2.putText(img, label, (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
                     
-                    # رسم keypoints فقط برای شخص انتخاب شده
                     for j, (kp, conf) in enumerate(zip(kpt, confs)):
                         if conf > 0.2:
                             x, y = int(kp[0]), int(kp[1])
                             cv2.circle(img, (x, y), 5, (255, 0, 0), cv2.FILLED)
                     
-                    # رسم اسکلت فقط برای شخص انتخاب شده
                     for connection in skeleton:
                         p1, p2 = connection
                         if confs[p1] > 0.3 and confs[p2] > 0.3:
@@ -531,7 +526,6 @@ while True:
                             pt2 = (int(kpt[p2][0]), int(kpt[p2][1]))
                             cv2.line(img, pt1, pt2, (0, 0, 255), 2)
                     
-                    # تمام پردازش‌های بیومکانیکی فقط برای شخص انتخاب شده
                     angles = calculate_additional_angles(kpt, confs)
                     dynamics = calculate_advanced_dynamics(kpt, confs, prev_coms, prev_vels, dt, pid)
                     metrics = estimate_biomechanical_metrics(angles, dynamics)
@@ -560,7 +554,6 @@ while True:
                     if len(movement_phases) == 0 or movement_phases[-1][1] != current_phase:
                         movement_phases.append((frame_count, current_phase))
                 
-                # افراد دیگر: کاملاً نادیده گرفته شوند - هیچ پردازش یا رسمی انجام نده
                 else:
                     continue
     
@@ -703,13 +696,3 @@ except Exception as e:
     print(f"Note: Could not generate plots - {e}")
 
 print("\n🎯 Analysis ready for review! Check the generated files for Jordan Burroughs' technique signature.")
-
-
-
-
-
-
-
-
-
-
